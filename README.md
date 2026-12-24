@@ -68,21 +68,14 @@ curl -fsSL https://raw.githubusercontent.com/eddieland/actions/<commit>/check-wi
 git ls-remote https://github.com/eddieland/actions main
 ```
 
-**To move it forward,** let Dependabot do it. It counts the two places as two dependencies, so give it a group, and both come in one pull request:
+**To move it forward,** read what changed, `https://github.com/eddieland/actions/compare/OLD...main`, and put the new commit into every place that has the old one:
 
-```yaml
-version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: monthly
-    groups:
-      actions:
-        patterns: ["*"]
+```bash
+new=$(git ls-remote https://github.com/eddieland/actions main | cut -f1)
+perl -pi -e "s#(eddieland/actions/[^@]+\@)[0-9a-f]{40}#\${1}$new#" .github/workflows/*.yml
 ```
 
-Without Dependabot, put in the commit that the command above prints. Read what changed first: `https://github.com/eddieland/actions/compare/OLD...NEW`. There is no hurry: an old pin goes on working, and the two may differ for a while.
+There is no hurry: an old pin goes on working. Dependabot does not do this, because it moves a commit only in a repository that has version tags, and this one has none.
 
 ### What it is safe for
 
