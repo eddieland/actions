@@ -1,0 +1,90 @@
+name: Publish a wiki
+
+# Reusable: replaces the pages of the calling repository's wiki with its folder docs/wiki. README.md says how to call it.
+#
+# It gets the calling repository's own token and nothing else, and `contents: write` is for this one job. It runs on a
+# push and by hand, never on a pull request, whatever the caller's `on:` says.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One run at a time for each branch. GitHub may drop one that waits, or change the order: each run takes the newest
+    # pages of its branch, so nothing is lost by that.
+    concurrency:
+      group: publish-wiki-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      # The wiki is a repository of its own, which the token may write to with this.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The newest commit of the branch, and not the one that started the run.
+          ref: ${{ github.ref }}
+          sparse-checkout: docs/wiki
+      - name: Replace the wiki's pages with docs/wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          PUBLISHED: refs/heads/${{ github.event.repository.default_branch }}
+          # The workflow that called this one: OWNER/NAME/.github/workflows/FILE@REF
+          CALLER: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          say() {
+            echo "::warning title=Nothing was published::$1"
+            echo "**Nothing was published.** $1" >> "$GITHUB_STEP_SUMMARY"
+          }
+          # An empty folder would empty the wiki.
+          if [[ ! -f docs/wiki/Home.md ]]; then
+            echo "::error::docs/wiki/Home.md is missing, so nothing was published."
+            exit 1
+          fi
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git_wiki() { git -c "http.extraheader=Authorization: Basic $auth" "$@"; }
+          if ! git_wiki clone --quiet "https://github.com/$REPO.wiki.git" "$RUNNER_TEMP/wiki" 2> "$RUNNER_TEMP/clone.txt"; then
+            cat "$RUNNER_TEMP/clone.txt"
+            # GitHub says this while the wiki is off, until its first page was saved by hand, and if the token may not
+            # read it. Any other failure ends the run here, and so does a question that fails.
+            grep -qi 'not found' "$RUNNER_TEMP/clone.txt" || exit 1
+            has_wiki="$(gh api "repos/$REPO" --jq .has_wiki)"
+            if [[ "$has_wiki" != true ]]; then
+              todo="The wiki of $REPO is off. Turn it on in the repository's settings, then save a first page:"
+            else
+              todo="The wiki of $REPO is on, but its repository was not found. Most likely it has no first page yet: GitHub makes it when one is saved by hand:"
+            fi
+            file="${CALLER%%@*}"
+            todo+=" open https://github.com/$REPO/wiki/_new and press Save page, with any text."
+            todo+=" Then press Run workflow on https://github.com/$REPO/actions/workflows/${file##*/}"
+            say "$todo"
+            exit 0
+          fi
+          # Pages that are no longer in the folder go from the wiki too.
+          # By their contents (--checksum): an edit that leaves the size alone would else be missed within one second.
+          rsync -a --checksum --delete --exclude '/.git/' docs/wiki/ "$RUNNER_TEMP/wiki/"
+          sha="$(git rev-parse HEAD)"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The wiki already matches docs/wiki."
+            echo "The wiki already matches docs/wiki." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git diff --cached --stat
+          if [[ "$REF" != "$PUBLISHED" ]]; then
+            say "Only ${PUBLISHED#refs/heads/} is published, and this is ${REF#refs/heads/}. The log shows what would change."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "Publish docs/wiki of $sha"
+          git_wiki push --quiet origin HEAD

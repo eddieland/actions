@@ -1,0 +1,10 @@
+name: Check a wiki
+description: Checks that every link in docs/wiki leads somewhere, and that the sidebar lists every page.
+
+# A step in a job that has checked out the repository. It needs no token and no permission: it reads files and opens no
+# address.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 -I "$GITHUB_ACTION_PATH/check_wiki.py" docs/wiki

@@ -1,0 +1,19 @@
+name: Wiki
+
+# This repository's own wiki, by its own workflow. A caller has the same, but pins a commit where this has `$/`, which
+# is the commit that runs.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/wiki/**
+      - .github/workflows/publish-wiki.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    permissions:
+      contents: write
+    uses: $/.github/workflows/publish-wiki.yml
