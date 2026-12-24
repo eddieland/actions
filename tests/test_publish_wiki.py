@@ -166,10 +166,12 @@ class PublishTest(unittest.TestCase):
         self.assertNotEqual(self.run_script(CLONE_SAYS="Repository not found.", HAS_WIKI="fails").returncode, 0)
 
     def test_the_rights(self) -> None:
-        """The two lines that keep pull requests away from the right to write."""
+        """The lines that no run on a disk can show: who may write, and that a run takes the newest commit."""
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("\npermissions: {}\n", text)
         self.assertIn("\n    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'\n", text)
+        self.assertIn("\n          ref: ${{ github.ref }}\n", text)
+        self.assertIn("\n      group: publish-wiki-${{ github.ref }}\n", text)
         self.assertEqual(text.count(": write"), 2)  # The right, and the comment on it at the top
 
     def test_an_empty_folder_does_not_empty_the_wiki(self) -> None:

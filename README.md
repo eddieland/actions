@@ -54,10 +54,10 @@ If step 2 was forgotten, the workflow publishes nothing, ends well, and a warnin
 
 ### Run the check on your machine
 
-From the root of the repository:
+From the root of the repository, with the commit that it pins:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/eddieland/actions/main/check-wiki/check_wiki.py | python3 - docs/wiki
+curl -fsSL https://raw.githubusercontent.com/eddieland/actions/<commit>/check-wiki/check_wiki.py | python3 - docs/wiki
 ```
 
 ### The pin

@@ -23,12 +23,16 @@ import os
 import re
 import subprocess
 import sys
+from bisect import bisect_left
 from pathlib import Path
 from urllib.parse import unquote
 
 # A pull request may come from anybody, so no pattern here may take long on any text: each stops at the next bracket.
 _PAGE_LINK = re.compile(r"\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]")
-_LINK = re.compile(r"\[(?:[^\[\]\\]|\\.){0,1000}\]\(\s*<?((?:[^()\s<>]|\([^()\s<>]*\))+)>?(?:\s+\"[^\"]*\")?\s*\)")
+_LINK = re.compile(
+    r"\[(?:[^\[\]\\]|\\.){0,300}\]"
+    r"\(\s*(?:<([^<>\n]*)>|((?:[^()\s<>]|\([^()\s<>]*\))+))(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+)
 _REFERENCE = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
 
 
@@ -178,15 +182,15 @@ _FENCE = re.compile(r"(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?=[^`]*$)|~{
 def _unfenced(file: Path) -> tuple[list[str], int]:
     """The lines, with those of code blocks left empty. And the line of a block that never ends, or 0."""
     lines: list[str] = []
-    fence, start = "", 0
+    fence, start, quoted = "", 0, False
     for number, line in enumerate(file.read_text(encoding="utf-8-sig", errors="replace").split("\n"), 1):
         if fence:
-            end = line.strip(" \t\r>")
+            end = line.strip(" \t\r>" if quoted else " \t\r")
             if end.startswith(fence) and not end.strip(fence[0]):
                 fence = ""
             line = ""
         elif mark := _FENCE.match(line):
-            fence, start, line = mark[1], number, ""
+            fence, start, quoted, line = mark[1], number, ">" in mark[0], ""
         lines.append(line)
     return lines, start if fence else 0
 
@@ -199,20 +203,23 @@ def _prose(file: Path) -> tuple[str, int]:
 
 
 def _page_links(text: str) -> list[tuple[int, str]]:
-    return [(_line(text, link.start()), (link[2] or link[1]).strip()) for link in _PAGE_LINK.finditer(text)]
+    return _with_lines(text, [(link.start(), (link[2] or link[1]).strip()) for link in _PAGE_LINK.finditer(text)])
 
 
 def _links(text: str) -> list[tuple[int, str]]:
-    found = [*_LINK.finditer(text), *_REFERENCE.finditer(text)]
-    return [(_line(text, link.start()), link[1]) for link in found]
+    found = [(link.start(), link[1] or link[2] or "") for link in _LINK.finditer(text)]
+    return _with_lines(text, found + [(link.start(), link[1]) for link in _REFERENCE.finditer(text)])
 
 
-def _line(text: str, at: int) -> int:
-    return text.count("\n", 0, at) + 1
+def _with_lines(text: str, found: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Each link with its line in place of its position."""
+    ends = [end.start() for end in re.finditer("\n", text)]
+    return [(bisect_left(ends, at) + 1, link) for at, link in found]
 
 
+_CODE = "\u3400"
 #: `_text_`, and `__text__`. Underscores within a word are no emphasis.
-_EMPHASIS = re.compile(r"(?<!\w)(_{1,3})(?![\s_])((?:[^_]|(?<=\w)_(?=\w))+?)(?<!\s)\1(?!\w)")
+_EMPHASIS = re.compile(r"(?<![\w\\])(_{1,3})(?![\s_])((?:[^_]|(?<=\w)_(?=\w))+?)(?<!\s)\1(?!\w)")
 
 
 def _anchors(file: Path) -> set[str]:
@@ -227,8 +234,11 @@ def _anchors(file: Path) -> set[str]:
         bare = text.rstrip("#")
         if not bare or bare[-1].isspace():
             text = bare.strip()
-        parts = re.split(r"(`+[^`]*`+)", text)
-        text = "".join(part if index % 2 else _EMPHASIS.sub(r"\2", part) for index, part in enumerate(parts))
+        # Code keeps its underscores, so a letter stands for it while the others are taken away.
+        code = re.findall(r"`+[^`]*`+", text)
+        text = _EMPHASIS.sub(r"\2", re.sub(r"`+[^`]*`+", _CODE, text))
+        parts = iter(code)
+        text = re.sub(_CODE, lambda _: next(parts, _CODE), text)
         text = re.sub(r"\[([^\[\]]*)\]\([^()\s]*\)", r"\1", text).lower()
         anchor = first = re.sub(r"\s", "-", re.sub(r"[^\w\s-]", "", text))
         while anchor in found:

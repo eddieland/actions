@@ -42,6 +42,12 @@ GOOD = {
             "```a``` is code",
             "## A _big_ snake_case `one_two` & __x__",
             "## Closed ##",
+            "[code in it](#the-foo_bar-option) [quoted](<#closed> 'Title')",
+            "## _The `foo_bar` option_",
+            "```markdown",
+            "> ```",
+            "[[In Code]]",
+            "```",
         ]
     ),
     "docs/wiki/_Sidebar.md": "- [[Home]]\n- [[Second|Two Words]]\n",
@@ -141,6 +147,12 @@ class WikiTest(unittest.TestCase):
             ["docs/wiki/Home.md:2: this code block never ends, so nothing after it was checked"],
         )
 
+    def test_other_ways_to_write_a_link(self) -> None:
+        self.assertEqual(
+            self.problems({"docs/wiki/Home.md": "## Below\n[a](#x 'Title') [b](<#y z>) [c](#w \"Title\")\n"}),
+            [f"docs/wiki/Home.md:2: ({link}): no such heading" for link in ("#x", "#y z", "#w")],
+        )
+
     def test_what_follows_a_code_block_is_checked(self) -> None:
         for block in ("- ```sh\n  a\n  ```\n", "```a``` is code\n\n\n"):
             self.assertEqual(
@@ -167,8 +179,23 @@ class WikiTest(unittest.TestCase):
         self.assertEqual([line[:9] for line in found[2:]], ["bad.md:1:"] * 3)
 
     def test_no_text_takes_long(self) -> None:
-        many = 20_000
-        for text in ("[", "[[a", "\\[", "[a](", "[a](x", '[a](x "', "`", "# _a", "# [a](", "\n# a", "\n[a](#a)", "> "):
+        many = 100_000
+        for text in (
+            "[",
+            "[[a",
+            "\\[",
+            "[a](",
+            "[a](x",
+            '[a](x "',
+            "`",
+            "# _a",
+            "# [a](",
+            "\n# a",
+            "\n[a](#a)\n",
+            "[a](<x",
+            "[a](x '",
+            "> ",
+        ):
             with self.subTest(text):
                 start = time.monotonic()
                 self.problems(

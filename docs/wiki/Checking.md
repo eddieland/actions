@@ -12,9 +12,10 @@
 ## What it does not look at
 
 - **Links to other places.** It counts them and opens none. So it never fails because another site is down, and it needs no network.
-- **HTML, bare addresses, and the link around a picture.** It sees `[text](address)` and `[name]: address`.
+- **HTML, bare addresses, and the link around a picture.** It sees `[text](address)` and `[name]: address`. The text may hold no brackets of its own and at most 300 characters.
 - **Headings that are underlined, or that hold HTML.** A link to one is reported although it works. Write the heading with `#`.
 - **What is no prose:** links in HTML comments and in code that is only indented are checked as if they were. Put code between fences.
+- **A code block that its list or quotation ends,** or that begins on the line of a checkbox. It is reported as one that never ends.
 - **A sidebar that links by whole addresses.** Write `[[Page Name]]` there, or the page counts as not listed.
 - **Whether a line number in a link still fits,** and whether a page is true.
 
@@ -27,6 +28,6 @@
 
 It runs on pull requests from anybody, so:
 
-- **No text takes long.** Each pattern stops at the next bracket and never begins again from the start of a long line (`test_no_text_takes_long`).
+- **No text takes long.** Each pattern stops at the next bracket and lines are counted once. Half a megabyte takes about a second (`test_no_text_takes_long`).
 - **Nothing that it prints is a command** to GitHub's runner, which reads what a step prints (`_printable`).
 - **It runs nothing from the repository.** `python3 -I` keeps a file there, such as a planted `re.py`, from being loaded.
