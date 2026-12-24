@@ -15,9 +15,9 @@ The pages of a repository's GitHub wiki lie in its folder `docs/wiki`. A pull re
 
 1. **Turn the wiki on** in the repository's settings. If a configuration manages the settings, turn it on there: `has_wiki: true`. A private repository needs a paid plan for a wiki.
 2. **Save a first page by hand.** GitHub makes the wiki's own repository only then. Open `https://github.com/OWNER/NAME/wiki/_new` and press **Save page**, with any text. The first publishing replaces it.
-3. **Write two pages,** in the pull request that steps 4 to 6 belong to: `docs/wiki/Home.md`, and `docs/wiki/_Sidebar.md`, which links to every page. Begin with one subject that is hard to get right, not with an empty page for each. In the folder:
+3. **Write two pages,** in the pull request that steps 4 to 6 belong to: `docs/wiki/Home.md`, which says in its first lines whom the wiki is for, and `docs/wiki/_Sidebar.md`, which links to every page. Begin with one subject that is hard to get right, not with an empty page for each. In the folder:
    - A page is linked as `[[Page Name]]` or `[[Text|Page Name#heading]]`. Its file is the name with hyphens, `Page-Name.md`.
-   - A file of the repository is linked by its whole address, `https://github.com/OWNER/NAME/blob/main/…`. A wiki has no files beside it.
+   - A file of the repository is linked by its whole address, `https://github.com/OWNER/NAME/blob/main/…`. A wiki has no files beside it. Link to a file and not to a line of `main`, since lines move and the check does not see that.
    - Everything in the folder is published, so only pages lie there.
 4. **Publish.** Add `.github/workflows/wiki.yml`:
 
@@ -33,16 +33,16 @@ The pages of a repository's GitHub wiki lie in its folder `docs/wiki`. A pull re
      publish:
        permissions:
          contents: write
-       uses: eddieland/actions/.github/workflows/publish-wiki.yml@<commit> # main
+       uses: eddieland/actions/.github/workflows/publish-wiki.yml@<commit>
    ```
 
 5. **Check.** Add one step, after the checkout, to a job that runs on every pull request, also if only Markdown changed:
 
    ```yaml
-   - uses: eddieland/actions/check-wiki@<commit> # main
+   - uses: eddieland/actions/check-wiki@<commit>
    ```
 
-6. **Write down which change touches which page,** as a table in `AGENTS.md`: what changes, and which page follows. Write each page there as a relative link, such as `[Home](docs/wiki/Home.md)`, and the check notices when it moves. Nothing else keeps a page true.
+6. **Write down how the wiki stays true,** as a section of `AGENTS.md`: a change is not finished until its page says the same as the code, in the same pull request, and nobody edits the wiki on GitHub. With a table: what changes, and which page follows. Write each page there as a relative link, such as `[Home](docs/wiki/Home.md)`, and the check notices when it moves. Nothing else keeps a page true.
 7. **Merge.** That publishes the pages.
 
 If step 2 was forgotten, the workflow publishes nothing, ends well, and a warning says what to click. After that, press **Run workflow** on `https://github.com/OWNER/NAME/actions/workflows/wiki.yml`.
@@ -62,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/eddieland/actions/<commit>/check-wi
 
 ### The pin
 
-`<commit>` is the full commit of `main` here. Never write a branch: then a change here would run in your repository with a right to write before anybody has read it.
+`<commit>` is the full commit of `main` here. Never write a branch: then a change here would run in your repository with a right to write before anybody has read it. And write no `# main` behind the commit: [zizmor](https://docs.zizmor.sh/audits/#ref-version-mismatch) reads that as a promise that the commit is the newest one of `main`, and fails as soon as it is not.
 
 ```bash
 git ls-remote https://github.com/eddieland/actions main
